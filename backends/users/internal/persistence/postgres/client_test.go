@@ -350,13 +350,11 @@ func loadTestEnv(t *testing.T) {
 	for {
 		info, err := os.Stat(filepath.Join(dir, "go.mod"))
 		if err == nil && !info.IsDir() {
-			if err := godotenv.Load(filepath.Join(dir, ".env")); err != nil {
-				t.Fatalf("load root .env: %v", err)
-			}
+			godotenv.Load(filepath.Join(dir, ".env"))
 			return
 		}
 		if !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("find repository root: %v", err)
+			return
 		}
 
 		parent := filepath.Dir(dir)
