@@ -27,8 +27,7 @@ persistence:
     sslmode: disable
     db: ${POSTGRES_DB:-postgres}
     conns:
-      max-idles: 15
-      max-opens: 5
+      max: 15
       max-idle_time: 30m
       max-lifetime: 15m
 

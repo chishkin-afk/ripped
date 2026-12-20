@@ -67,13 +67,13 @@ type Postgres struct {
 	Host        string        `yaml:"host" validate:"required,hostname_rfc1123|ip"`
 	Port        int           `yaml:"port" validate:"required,port"`
 	Credentials Credentials   `yaml:"credentials"`
+	SSLMode     string        `yaml:"sslmode" validate:"required,oneof=disable allow prefer require verify-ca verify-full"`
 	DB          string        `yaml:"db" validate:"required"`
 	Conns       PostgresConns `yaml:"conns"`
 }
 
 type PostgresConns struct {
-	MaxIdles    uint          `yaml:"max-idles" validate:"required,ltefield=MaxOpens"`
-	MaxOpens    uint          `yaml:"max-opens" validate:"required,gte=1"`
+	Max         uint          `yaml:"max-idles" validate:"required,gte=1"`
 	MaxIdleTime time.Duration `yaml:"max-idle-time" validate:"required,min=100ms"`
 	MaxLifetime time.Duration `yaml:"max-lifetime" validate:"required,min=100ms"`
 }

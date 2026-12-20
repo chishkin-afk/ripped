@@ -31,13 +31,13 @@ persistence:
   postgres:
     host: localhost
     port: 5432
+    sslmode: disable
     credentials:
       user: postgres
       password: secret
     db: ripped
     conns:
-      max-idles: 2
-      max-opens: 10
+      max: 10
       max-idle-time: 1m
       max-lifetime: 1h
 
@@ -59,6 +59,7 @@ func writeTestFile(t *testing.T, name, content string) string {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), name)
+
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatalf("write test file: %v", err)
 	}
@@ -84,6 +85,9 @@ func TestParseConfig_Valid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseConfig() error: %v", err)
 	}
+	if cfg == nil {
+		t.Fatal("expected non-nil config")
+	}
 
 	if cfg.App.Name != "users" {
 		t.Errorf("App.Name = %q, want users", cfg.App.Name)
@@ -93,6 +97,30 @@ func TestParseConfig_Valid(t *testing.T) {
 	}
 	if cfg.Server.Timeouts.Read != time.Second {
 		t.Errorf("Read = %v, want 1s", cfg.Server.Timeouts.Read)
+	}
+	if cfg.Persistence.Postgres.SSLMode != "disable" {
+		t.Errorf(
+			"Postgres.SSLMode = %q, want disable",
+			cfg.Persistence.Postgres.SSLMode,
+		)
+	}
+	if cfg.Persistence.Postgres.Conns.Max != 10 {
+		t.Errorf(
+			"Postgres.Conns.Max = %d, want 10",
+			cfg.Persistence.Postgres.Conns.Max,
+		)
+	}
+	if cfg.Persistence.Postgres.Conns.MaxIdleTime != time.Minute {
+		t.Errorf(
+			"Postgres.Conns.MaxIdleTime = %v, want 1m",
+			cfg.Persistence.Postgres.Conns.MaxIdleTime,
+		)
+	}
+	if cfg.Persistence.Postgres.Conns.MaxLifetime != time.Hour {
+		t.Errorf(
+			"Postgres.Conns.MaxLifetime = %v, want 1h",
+			cfg.Persistence.Postgres.Conns.MaxLifetime,
+		)
 	}
 	if cfg.Cache.UserTTL != 5*time.Minute {
 		t.Errorf("UserTTL = %v, want 5m", cfg.Cache.UserTTL)
@@ -167,8 +195,8 @@ func TestParseConfig_EnvironmentExpansion(t *testing.T) {
 	)
 	content = strings.Replace(
 		content,
-		"host: localhost",
-		"host: ${RIPPED_TEST_PG_HOST:-localhost}",
+		"host: localhost\n    port: 5432",
+		"host: ${RIPPED_TEST_PG_HOST:-localhost}\n    port: 5432",
 		1,
 	)
 
@@ -182,8 +210,30 @@ func TestParseConfig_EnvironmentExpansion(t *testing.T) {
 	if cfg.App.Name != "users-from-env" {
 		t.Errorf("App.Name = %q, want users-from-env", cfg.App.Name)
 	}
-	if cfg.Server.HTTP.Host != "localhost" {
-		t.Errorf("HTTP.Host = %q, want localhost", cfg.Server.HTTP.Host)
+	if cfg.Persistence.Postgres.Host != "localhost" {
+		t.Errorf(
+			"Postgres.Host = %q, want localhost",
+			cfg.Persistence.Postgres.Host,
+		)
+	}
+}
+
+func TestParseConfig_InvalidTLS(t *testing.T) {
+	content := strings.Replace(
+		validConfigYAML,
+		"enable: false",
+		"enable: true",
+		1,
+	)
+	path := writeTestFile(t, "config.yaml", content)
+
+	cfg, err := ParseConfig(path)
+
+	if !errors.Is(err, ErrInvalidCertPath) {
+		t.Fatalf("error = %v, want ErrInvalidCertPath", err)
+	}
+	if cfg != nil {
+		t.Fatal("expected nil config")
 	}
 }
 
@@ -235,15 +285,30 @@ func TestLoadContent_EnvironmentExpansion(t *testing.T) {
 			want:  "",
 		},
 		{
+			name:    "empty value without fallback",
+			input:   "${" + key + "}",
+			present: true,
+			want:    "",
+		},
+		{
+			name:  "empty fallback",
+			input: "${" + key + ":-}",
+			want:  "",
+		},
+		{
 			name:  "fallback contains separator",
 			input: "${" + key + ":-first:-second}",
 			want:  "first:-second",
+		},
+		{
+			name:  "plain text",
+			input: "localhost",
+			want:  "localhost",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Setenv also restores the original environment after the test.
 			t.Setenv(key, tt.value)
 
 			if !tt.present {
@@ -353,6 +418,13 @@ func TestValidate(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "missing host",
+			change: func(c *Config) {
+				c.Server.HTTP.Host = ""
+			},
+			wantErr: true,
+		},
+		{
 			name: "zero port",
 			change: func(c *Config) {
 				c.Server.HTTP.Port = 0
@@ -374,28 +446,42 @@ func TestValidate(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "minimum valid port",
+			change: func(c *Config) {
+				c.Server.HTTP.Port = 1
+			},
+		},
+		{
 			name: "maximum valid port",
 			change: func(c *Config) {
 				c.Server.HTTP.Port = 65535
 			},
 		},
 		{
-			name: "timeout at minimum",
+			name: "read timeout at minimum",
 			change: func(c *Config) {
 				c.Server.Timeouts.Read = 100 * time.Millisecond
 			},
 		},
 		{
-			name: "timeout below minimum",
+			name: "read timeout below minimum",
 			change: func(c *Config) {
-				c.Server.Timeouts.Read = 100*time.Millisecond - time.Nanosecond
+				c.Server.Timeouts.Read =
+					100*time.Millisecond - time.Nanosecond
 			},
 			wantErr: true,
 		},
 		{
-			name: "zero timeout",
+			name: "zero write timeout",
 			change: func(c *Config) {
-				c.Server.Timeouts.Read = 0
+				c.Server.Timeouts.Write = 0
+			},
+			wantErr: true,
+		},
+		{
+			name: "negative idle timeout",
+			change: func(c *Config) {
+				c.Server.Timeouts.Idle = -time.Second
 			},
 			wantErr: true,
 		},
@@ -420,31 +506,94 @@ func TestValidate(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name: "idle connections exceed open connections",
+			name: "missing Redis user",
 			change: func(c *Config) {
-				c.Persistence.Postgres.Conns.MaxIdles = 11
-				c.Persistence.Postgres.Conns.MaxOpens = 10
+				c.Cache.Redis.Credentials.User = ""
 			},
 			wantErr: true,
 		},
 		{
-			name: "idle connections equal open connections",
+			name: "missing Postgres user",
 			change: func(c *Config) {
-				c.Persistence.Postgres.Conns.MaxIdles = 10
-				c.Persistence.Postgres.Conns.MaxOpens = 10
-			},
-		},
-		{
-			name: "zero open connections",
-			change: func(c *Config) {
-				c.Persistence.Postgres.Conns.MaxOpens = 0
+				c.Persistence.Postgres.Credentials.User = ""
 			},
 			wantErr: true,
 		},
 		{
-			name: "zero idle connections rejected by current rules",
+			name: "empty passwords allowed",
 			change: func(c *Config) {
-				c.Persistence.Postgres.Conns.MaxIdles = 0
+				c.Persistence.Postgres.Credentials.Password = ""
+				c.Cache.Redis.Credentials.Password = ""
+			},
+		},
+		{
+			name: "missing Postgres database",
+			change: func(c *Config) {
+				c.Persistence.Postgres.DB = ""
+			},
+			wantErr: true,
+		},
+		{
+			name: "missing migrations path",
+			change: func(c *Config) {
+				c.Persistence.MigrationsPath = ""
+			},
+			wantErr: true,
+		},
+		{
+			name: "zero max connections",
+			change: func(c *Config) {
+				c.Persistence.Postgres.Conns.Max = 0
+			},
+			wantErr: true,
+		},
+		{
+			name: "minimum max connections",
+			change: func(c *Config) {
+				c.Persistence.Postgres.Conns.Max = 1
+			},
+		},
+		{
+			name: "connection idle time at minimum",
+			change: func(c *Config) {
+				c.Persistence.Postgres.Conns.MaxIdleTime =
+					100 * time.Millisecond
+			},
+		},
+		{
+			name: "connection idle time below minimum",
+			change: func(c *Config) {
+				c.Persistence.Postgres.Conns.MaxIdleTime =
+					100*time.Millisecond - time.Nanosecond
+			},
+			wantErr: true,
+		},
+		{
+			name: "connection lifetime at minimum",
+			change: func(c *Config) {
+				c.Persistence.Postgres.Conns.MaxLifetime =
+					100 * time.Millisecond
+			},
+		},
+		{
+			name: "connection lifetime below minimum",
+			change: func(c *Config) {
+				c.Persistence.Postgres.Conns.MaxLifetime =
+					100*time.Millisecond - time.Nanosecond
+			},
+			wantErr: true,
+		},
+		{
+			name: "missing JWT private path",
+			change: func(c *Config) {
+				c.JWT.PrivatePath = ""
+			},
+			wantErr: true,
+		},
+		{
+			name: "missing JWT public path",
+			change: func(c *Config) {
+				c.JWT.PublicPath = ""
 			},
 			wantErr: true,
 		},
@@ -464,7 +613,45 @@ func TestValidate(t *testing.T) {
 
 			err := validate(cfg)
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("validate() error = %v, wantErr = %v", err, tt.wantErr)
+				t.Fatalf(
+					"validate() error = %v, wantErr = %v",
+					err,
+					tt.wantErr,
+				)
+			}
+		})
+	}
+}
+
+func TestValidate_SSLMode(t *testing.T) {
+	tests := []struct {
+		name    string
+		mode    string
+		wantErr bool
+	}{
+		{name: "disable", mode: "disable"},
+		{name: "allow", mode: "allow"},
+		{name: "prefer", mode: "prefer"},
+		{name: "require", mode: "require"},
+		{name: "verify-ca", mode: "verify-ca"},
+		{name: "verify-full", mode: "verify-full"},
+		{name: "empty", mode: "", wantErr: true},
+		{name: "invalid", mode: "invalid", wantErr: true},
+		{name: "uppercase", mode: "REQUIRE", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := newValidConfig(t)
+			cfg.Persistence.Postgres.SSLMode = tt.mode
+
+			err := validate(cfg)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf(
+					"validate() error = %v, wantErr = %v",
+					err,
+					tt.wantErr,
+				)
 			}
 		})
 	}
@@ -559,7 +746,11 @@ func TestValidateTLS(t *testing.T) {
 			err := validateTLS(&tt.cfg)
 
 			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("validateTLS() error = %v, want %v", err, tt.wantErr)
+				t.Fatalf(
+					"validateTLS() error = %v, want %v",
+					err,
+					tt.wantErr,
+				)
 			}
 		})
 	}
