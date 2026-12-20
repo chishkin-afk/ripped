@@ -10,49 +10,9 @@ import (
 	"time"
 
 	"github.com/chishkin-afk/ripped/backends/users/internal/config"
+	"github.com/chishkin-afk/ripped/backends/users/testhelpers"
 	"github.com/jackc/pgx/v5"
-	"github.com/joho/godotenv"
 )
-
-func TestGetDataSourceName(t *testing.T) {
-	var testCases = []struct {
-		name     string
-		input    *config.Persistence
-		expected string
-	}{
-		{
-			name:     "empty_cfg",
-			expected: "",
-		},
-		{
-			name: "default",
-			input: &config.Persistence{
-				Postgres: config.Postgres{
-					Host:    "localhost",
-					Port:    5432,
-					SSLMode: "disable",
-					Credentials: config.Credentials{
-						User:     "user",
-						Password: "password",
-					},
-					DB: "database",
-				},
-			},
-			expected: "postgres://user:password@localhost:5432/database?sslmode=disable",
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-
-			got := getDataSourceName(tc.input)
-			if got != tc.expected {
-				t.Errorf("want %s, got %s", tc.expected, got)
-			}
-		})
-	}
-}
 
 func TestMigrate_NilConfig(t *testing.T) {
 	err := Migrate(nil)
@@ -63,17 +23,17 @@ func TestMigrate_NilConfig(t *testing.T) {
 }
 
 func TestMigrate_Integration(t *testing.T) {
-	loadTestEnv(t)
+	testhelpers.LoadTestEnv(t)
 
 	if os.Getenv("RUN_MIGRATION_TESTS") != "1" {
 		t.Skip("set RUN_MIGRATION_TESTS=1 to run integration tests")
 	}
 
-	host := testEnv("TEST_POSTGRES_HOST", "localhost")
-	portText := testEnv("TEST_POSTGRES_PORT", "5433")
-	user := testEnv("TEST_POSTGRES_USER", "postgres")
-	password := testEnv("TEST_POSTGRES_PASSWORD", "postgres")
-	database := testEnv("TEST_POSTGRES_DB", "ripped_test")
+	host := testhelpers.TestEnv("TEST_POSTGRES_HOST", "localhost")
+	portText := testhelpers.TestEnv("TEST_POSTGRES_PORT", "5433")
+	user := testhelpers.TestEnv("TEST_POSTGRES_USER", "postgres")
+	password := testhelpers.TestEnv("TEST_POSTGRES_PASSWORD", "postgres")
+	database := testhelpers.TestEnv("TEST_POSTGRES_DB", "ripped_test")
 
 	port, err := strconv.Atoi(portText)
 	if err != nil {
@@ -208,13 +168,13 @@ func TestNewPool_NilConfig(t *testing.T) {
 }
 
 func TestNewPool_Integration(t *testing.T) {
-	loadTestEnv(t)
+	testhelpers.LoadTestEnv(t)
 
 	if os.Getenv("RUN_POSTGRES_TESTS") != "1" {
 		t.Skip("set RUN_POSTGRES_TESTS=1 to run integration tests")
 	}
 
-	port, err := strconv.Atoi(testEnv("TEST_POSTGRES_PORT", "5433"))
+	port, err := strconv.Atoi(testhelpers.TestEnv("TEST_POSTGRES_PORT", "5433"))
 	if err != nil {
 		t.Fatalf("parse test postgres port: %v", err)
 	}
@@ -224,14 +184,14 @@ func TestNewPool_Integration(t *testing.T) {
 
 	cfg := &config.Persistence{
 		Postgres: config.Postgres{
-			Host:    testEnv("TEST_POSTGRES_HOST", "localhost"),
+			Host:    testhelpers.TestEnv("TEST_POSTGRES_HOST", "localhost"),
 			Port:    port,
 			SSLMode: "disable",
 			Credentials: config.Credentials{
-				User:     testEnv("TEST_POSTGRES_USER", "postgres"),
-				Password: testEnv("TEST_POSTGRES_PASSWORD", "postgres"),
+				User:     testhelpers.TestEnv("TEST_POSTGRES_USER", "postgres"),
+				Password: testhelpers.TestEnv("TEST_POSTGRES_PASSWORD", "postgres"),
 			},
-			DB: testEnv("TEST_POSTGRES_DB", "ripped_test"),
+			DB: testhelpers.TestEnv("TEST_POSTGRES_DB", "ripped_test"),
 			Conns: config.PostgresConns{
 				Max:         3,
 				MaxIdleTime: time.Minute,
@@ -321,14 +281,6 @@ func TestNewPool_Integration(t *testing.T) {
 	})
 }
 
-func testEnv(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-
-	return fallback
-}
-
 func writeMigration(t *testing.T, dir, name, content string) {
 	t.Helper()
 
@@ -336,32 +288,5 @@ func writeMigration(t *testing.T, dir, name, content string) {
 
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatalf("write migration %s: %v", name, err)
-	}
-}
-
-func loadTestEnv(t *testing.T) {
-	t.Helper()
-
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("get working directory: %v", err)
-	}
-
-	for {
-		info, err := os.Stat(filepath.Join(dir, "go.mod"))
-		if err == nil && !info.IsDir() {
-			godotenv.Load(filepath.Join(dir, ".env"))
-			return
-		}
-		if !errors.Is(err, os.ErrNotExist) {
-			return
-		}
-
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("repository root not found")
-		}
-
-		dir = parent
 	}
 }

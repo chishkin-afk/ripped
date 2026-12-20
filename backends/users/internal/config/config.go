@@ -73,7 +73,7 @@ type Postgres struct {
 }
 
 type PostgresConns struct {
-	Max         uint          `yaml:"max-idles" validate:"required,gte=1"`
+	Max         uint          `yaml:"max" validate:"required,gte=1"`
 	MaxIdleTime time.Duration `yaml:"max-idle-time" validate:"required,min=100ms"`
 	MaxLifetime time.Duration `yaml:"max-lifetime" validate:"required,min=100ms"`
 }
