@@ -1,0 +1,47 @@
+app:
+  name: ripped-users-backend
+  version: 0.0.1
+  env: ${APP_ENV}
+
+server:
+  http:
+    host: ${HTTP_HOST:-localhost}
+    port: ${HTTP_PORT:-8001}
+    tls:
+      enable: false
+      cert-path: ./certs/server.crt
+      key-path: ./certs/server.key
+  timeouts:
+    read: 2s
+    write: 2s
+    idle: 30s
+
+persistence:
+  migrations-path: ./migrations/
+  postgres:
+    host: ${POSTGRES_HOST:-localhost}
+    port: ${POSTGRES_PORT:-5432}
+    credentials:
+      user: ${POSTGRES_USER:-postgres}
+      password: ${POSTGRES_PASSWORD:-postgres}
+    sslmode: disable
+    db: ${POSTGRES_DB:-postgres}
+    conns:
+      max-idles: 15
+      max-opens: 5
+      max-idle_time: 30m
+      max-lifetime: 15m
+
+cache:
+  user-ttl: 5m
+  redis:
+    host: ${REDIS_HOST:-localhost}
+    port: ${REDIS_PORT:-6379}
+    credentials:
+      user: ${REDIS_USER:-default}
+      password: ${REDIS_PASSWORD}
+    db: ${REDIS_DB:-0}
+
+jwt:
+  private-path: ./keys/jwtRS256.key
+  public-path: ./keys/jwtRS256.key.pub
