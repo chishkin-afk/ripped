@@ -28,7 +28,7 @@ persistence:
     db: ${POSTGRES_DB:-postgres}
     conns:
       max: 15
-      max-idle_time: 30m
+      max-idle-time: 30m
       max-lifetime: 15m
 
 cache:
