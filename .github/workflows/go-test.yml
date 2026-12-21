@@ -61,7 +61,7 @@ jobs:
         working-directory: ${{ matrix.service }}
 
     env:
-      GOWORK: "off"
+      GOWORK: ${{ github.workspace }}/backends/go.work
 
     steps:
       - uses: actions/checkout@v6
