@@ -33,7 +33,11 @@ func New(log *slog.Logger, cache Cache) *Repository {
 	}
 }
 
-func (r *Repository) VerifyAndConsume(ctx context.Context, code string, email user.Email) {
+func (r *Repository) VerifyAndConsume(ctx context.Context, code string, email user.Email) error {
+	panic("not implemented")
+}
+
+func (r *Repository) SaveCode(ctx context.Context, code string, email user.Email) error {
 	panic("not implemented")
 }
 

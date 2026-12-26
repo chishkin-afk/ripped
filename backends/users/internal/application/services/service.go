@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"uuid"
 
+	"github.com/chishkin-afk/ripped/backends/users/internal/application/dtos"
 	"github.com/chishkin-afk/ripped/backends/users/internal/domain/user"
 )
 
@@ -17,7 +18,8 @@ type userPersistence interface {
 }
 
 type userCache interface {
-	VerifyAndConsume(ctx context.Context, code string, email user.Email)
+	SaveCode(ctx context.Context, code string, email user.Email) error
+	VerifyAndConsume(ctx context.Context, code string, email user.Email) error
 	Save(ctx context.Context, usr *user.User) error
 	Delete(ctx context.Context, id uuid.UUID) error
 	Get(ctx context.Context, id uuid.UUID) error
@@ -39,4 +41,24 @@ func New(
 		userPersistence: userPersistence,
 		userCache:       userCache,
 	}
+}
+
+func (s *Service) Register(ctx context.Context, req *dtos.Register) (*dtos.Message, error) {
+	panic("not implemented")
+}
+
+func (s *Service) GetCode(ctx context.Context, req *dtos.GetCode) (*dtos.Message, error) {
+	panic("not implemented")
+}
+
+func (s *Service) Verify(ctx context.Context, req *dtos.Verify) (*dtos.Token, error) {
+	panic("not implemented")
+}
+
+func (s *Service) GetSelf(ctx context.Context) (*dtos.User, error) {
+	panic("not implemented")
+}
+
+func (s *Service) Update(ctx context.Context, req *dtos.Update) (*dtos.User, error) {
+	panic("not implemented")
 }

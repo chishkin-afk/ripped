@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-type updateFunc func(user *user.User) error
+type updateFunc = func(user *user.User) error
 
 type DB interface {
 	Query(ctx context.Context, query string, args ...any) (pgx.Rows, error)

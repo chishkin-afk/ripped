@@ -6,9 +6,15 @@ import (
 	"os"
 
 	"github.com/chishkin-afk/ripped/backends/shared/log"
+	"github.com/chishkin-afk/ripped/backends/users/internal/application/services"
 	redisclient "github.com/chishkin-afk/ripped/backends/users/internal/cache/redis"
+	userredis "github.com/chishkin-afk/ripped/backends/users/internal/cache/user"
 	"github.com/chishkin-afk/ripped/backends/users/internal/config"
 	pgclient "github.com/chishkin-afk/ripped/backends/users/internal/persistence/postgres"
+	userpg "github.com/chishkin-afk/ripped/backends/users/internal/persistence/user"
+	httpserver "github.com/chishkin-afk/ripped/backends/users/internal/server/http"
+	"github.com/chishkin-afk/ripped/backends/users/internal/server/http/handlers"
+	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -19,6 +25,12 @@ type DI struct {
 
 	db    *pgxpool.Pool
 	cache *redis.Client
+
+	pgRepository    *userpg.Repository
+	redisRepository *userredis.Repository
+	service         *services.Service
+	handlers        *gin.Engine
+	server          *httpserver.Server
 }
 
 // Config initializes the configuration once
@@ -116,4 +128,56 @@ func (di *DI) Cache(ctx context.Context) *redis.Client {
 	}
 
 	return di.cache
+}
+
+func (di *DI) PGRepository(ctx context.Context) *userpg.Repository {
+	if di.pgRepository == nil {
+		di.pgRepository = userpg.New(di.Log(), di.DB(ctx))
+	}
+
+	return di.pgRepository
+}
+
+func (di *DI) RedisRepository(ctx context.Context) *userredis.Repository {
+	if di.redisRepository == nil {
+		di.redisRepository = userredis.New(di.Log(), di.Cache(ctx))
+	}
+
+	return di.redisRepository
+}
+
+func (di *DI) Service(ctx context.Context) *services.Service {
+	if di.service == nil {
+		di.service = services.New(
+			di.Log(),
+			di.PGRepository(ctx),
+			di.RedisRepository(ctx),
+		)
+	}
+
+	return di.service
+}
+
+func (di *DI) Handlers(ctx context.Context) *gin.Engine {
+	if di.handlers == nil {
+		di.handlers = handlers.New(&di.Config().App, di.Service(ctx))
+	}
+
+	return di.handlers
+}
+
+func (di *DI) Server(ctx context.Context) *httpserver.Server {
+	if di.server == nil {
+		server := httpserver.New(
+			&di.Config().Server,
+			di.Log(),
+			di.Handlers(ctx),
+		)
+
+		Add(server.Shutdown)
+
+		di.server = server
+	}
+
+	return di.server
 }
